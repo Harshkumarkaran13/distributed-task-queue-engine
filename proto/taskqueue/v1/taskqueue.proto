@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package taskqueue.v1;
+
+option go_package = "github.com/harshk/taskqueue/proto/taskqueue/v1;taskqueuev1";
+
+import "google/protobuf/struct.proto";
+
+// TaskQueue is a JSON-friendly gRPC API. Requests and responses use Struct so
+// clients can submit JSON object payloads without generated model code.
+service TaskQueue {
+  rpc SubmitJob(google.protobuf.Struct) returns (google.protobuf.Struct);
+  rpc GetJob(google.protobuf.Struct) returns (google.protobuf.Struct);
+  rpc ListJobs(google.protobuf.Struct) returns (google.protobuf.Struct);
+  rpc CancelJob(google.protobuf.Struct) returns (google.protobuf.Struct);
+}
+
+// SubmitJob fields: queue (string, optional), payload (JSON object,
+// required), max_attempts (number, optional, default 5), scheduled_at
+// (RFC3339 string, optional). The response contains a `job` object.
+// GetJob and CancelJob fields: id (UUID string). Their responses contain a
+// `job` object. ListJobs fields: queue, status and limit (1-100, optional);
+// the response contains a `jobs` array.

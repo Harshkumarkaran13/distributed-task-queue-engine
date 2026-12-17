@@ -1,0 +1,75 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: taskqueue
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-taskqueue-dev}
+      POSTGRES_DB: taskqueue
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taskqueue -d taskqueue"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    image: taskqueue:local
+    environment:
+      DATABASE_URL: postgres://taskqueue:${POSTGRES_PASSWORD:-taskqueue-dev}@postgres:5432/taskqueue?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      REDIS_STREAM: taskqueue:jobs
+      REDIS_GROUP: task-workers
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      GRPC_ADDR: :9090
+      METRICS_ADDR: :9091
+    ports:
+      - "9090:9090"
+      - "9091:9091"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:9091/readyz >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  worker:
+    image: taskqueue:local
+    command: ["/app/worker"]
+    environment:
+      DATABASE_URL: postgres://taskqueue:${POSTGRES_PASSWORD:-taskqueue-dev}@postgres:5432/taskqueue?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      REDIS_STREAM: taskqueue:jobs
+      REDIS_GROUP: task-workers
+      METRICS_ADDR: :9092
+      RECLAIM_IDLE: 30s
+      JOB_LEASE_DURATION: 5m
+      HANDLER_TIMEOUT: 2m
+    expose:
+      - "9092"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres-data:

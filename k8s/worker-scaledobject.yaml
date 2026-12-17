@@ -1,0 +1,32 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: taskqueue-worker
+spec:
+  scaleTargetRef:
+    name: taskqueue-worker
+  pollingInterval: 15
+  cooldownPeriod: 60
+  minReplicaCount: 1
+  maxReplicaCount: 20
+  triggers:
+    - type: redis-streams
+      metadata:
+        addressFromEnv: REDIS_HOST
+        stream: taskqueue:jobs
+        consumerGroup: task-workers
+        lagCount: "10"
+        activationLagCount: "0"
+        enableTLS: "false"
+      authenticationRef:
+        name: taskqueue-redis-auth
+---
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: taskqueue-redis-auth
+spec:
+  secretTargetRef:
+    - parameter: password
+      name: taskqueue-secrets
+      key: redis-password
